@@ -1,12 +1,12 @@
 scheduler:
-  enabled: true
+  enabled: false
   interval_hours: 6
   keywords:
     - AI
-    - Artificial Intelligence
-    - LLM
-    - GPT
-    - ChatGPT
+    # - Artificial Intelligence
+    # - LLM
+    # - GPT
+    # - ChatGPT
 
 fetcher:
   default: x_com
@@ -37,6 +37,8 @@ publisher:
     enabled: true
     cookies_path: ./data/xhs_cookies.json
     headless: false
+    max_per_run: 3              # 每次最多发布数量
+    deduplicate: true            # 是否去重
 
 prompts:
   xiaohongshu: |

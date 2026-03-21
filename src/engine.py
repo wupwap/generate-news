@@ -32,7 +32,32 @@ class Engine:
                 logger.warning("没有获取到新闻，任务结束")
                 return result
 
-            # 2. 对每条新闻生成文案并发布
+            # 2. 获取发布配置并应用限制
+            publisher_config = self.config.publisher
+            default_publisher = publisher_config.get("default", "xiaohongshu")
+            publisher_cfg = publisher_config.get(default_publisher, {})
+
+            max_per_run = publisher_cfg.get("max_per_run", 3)
+            deduplicate = publisher_cfg.get("deduplicate", True)
+
+            # 去重（可选）
+            if deduplicate:
+                seen = set()
+                unique_news = []
+                for news in news_list:
+                    key = news.url or news.title
+                    if key not in seen:
+                        seen.add(key)
+                        unique_news.append(news)
+                news_list = unique_news
+                logger.info(f"去重后剩余 {len(news_list)} 条新闻")
+
+            # 限制数量
+            if len(news_list) > max_per_run:
+                news_list = news_list[:max_per_run]
+                logger.info(f"限制发布数量: {max_per_run} 条")
+
+            # 3. 对每条新闻生成文案并发布
             for news in news_list:
                 try:
                     content = self._generate_content(news)
