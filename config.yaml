@@ -1,0 +1,51 @@
+scheduler:
+  enabled: true
+  interval_hours: 6
+  keywords:
+    - AI
+    - Artificial Intelligence
+    - LLM
+    - GPT
+    - ChatGPT
+
+fetcher:
+  default: x_com
+  sources:
+    x_com:
+      enabled: true
+      type: playwright
+      keywords_from_config: true
+      search_url: https://x.com/search?q={keyword}
+      cookies_path: ./data/x_cookies.json
+
+llm:
+  default: deepseek
+  providers:
+    openai:
+      enabled: true
+      api_key: ${OPENAI_API_KEY}
+      model: gpt-4
+    deepseek:
+      enabled: true
+      api_key: ${DEEPSEEK_API_KEY}
+      model: deepseek-chat
+      api_url: https://api.deepseek.com/v1/chat/completions
+
+publisher:
+  default: xiaohongshu
+  xiaohongshu:
+    enabled: true
+    cookies_path: ./data/xhs_cookies.json
+    headless: false
+
+prompts:
+  xiaohongshu: |
+    请根据以下AI新闻生成一篇小红书文案：
+    {news_content}
+
+    要求：
+    - 语言生动有趣
+    - 使用小红书风格
+    - 适当添加emoji
+    - 包含话题标签
+    - 标题吸引眼球
