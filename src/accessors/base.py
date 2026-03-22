@@ -80,11 +80,15 @@ class BaseAccessor(ABC):
         return self.name
 
     def init_browser(self):
-        """初始化浏览器（子类可重写）"""
+        """初始化浏览器（子类可重写）
+
+        Returns:
+            (browser, page): 浏览器和页面对象
+        """
         from loguru import logger
 
-        if self._browser:
-            return
+        if self._browser and self._page:
+            return self._browser, self._page
 
         from playwright.sync_api import sync_playwright
 
@@ -121,6 +125,8 @@ class BaseAccessor(ABC):
 
         if not self._page:
             self._page = self._browser.new_page()
+
+        return self._browser, self._page
 
         return self._browser, self._page
 

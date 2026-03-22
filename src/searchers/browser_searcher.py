@@ -128,13 +128,13 @@ class BrowserSearcher(BaseSearcher):
         """使用 Accessor 搜索"""
         from loguru import logger
 
-        context = self.browser.new_context()
-        page = context.new_page()
-
         items = []
 
         try:
             accessor = accessor_registry.get(source_name)
+
+            # 让 Accessor 自己初始化浏览器（使用其配置的 headless 等参数）
+            browser, page = accessor.init_browser()
 
             for query in queries[:2]:
                 try:
@@ -161,7 +161,9 @@ class BrowserSearcher(BaseSearcher):
                     continue
 
         finally:
-            context.close()
+            # 关闭 Accessor 的浏览器
+            if accessor:
+                accessor.close()
 
         return items[:max_results]
 
