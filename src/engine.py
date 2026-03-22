@@ -25,7 +25,7 @@ class Engine:
 
     def _init_accessors(self):
         """初始化访问器注册表"""
-        browser_config = self.config.config.get("browser", {})
+        browser_config = self.config.get("browser", {})
 
         # 注册 X 访问器
         x_config = browser_config.get("x_com", {})
