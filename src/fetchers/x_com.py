@@ -1,26 +1,28 @@
-import json
+"""X.com Fetcher - 基于 Accessor 的实现"""
+
 import uuid
 from datetime import datetime
-from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
-from playwright.sync_api import sync_playwright, Browser, Page
+from playwright.sync_api import Browser
 
 from .base import BaseFetcher
 from ..models import NewsItem
 
 
 class XComFetcher(BaseFetcher):
-    """X.com 新闻获取器（Playwright）"""
+    """X.com 新闻获取器（使用 Accessor）"""
 
-    def __init__(self):
-        self._playwright_cm = None
-        self.playwright = None
-        self.browser: Browser | None = None
-        self.page: Page | None = None
+    def __init__(self, accessor_registry=None):
+        self._browser = None
+        self.accessor_registry = accessor_registry
 
     def get_name(self) -> str:
         return "x_com"
+
+    def set_accessor_registry(self, registry):
+        """设置访问器注册表"""
+        self.accessor_registry = registry
 
     def fetch(self, keywords: list[str], config: dict[str, Any]) -> list[NewsItem]:
         """
@@ -36,6 +38,7 @@ class XComFetcher(BaseFetcher):
             新闻列表
         """
         from loguru import logger
+        from playwright.sync_api import sync_playwright
 
         cookies_path = config.get("cookies_path", "./data/x_cookies.json")
         search_url_template = config.get("search_url", "https://x.com/search?q={keyword}")
@@ -43,125 +46,94 @@ class XComFetcher(BaseFetcher):
         news_items = []
 
         try:
-            self._init_browser(cookies_path)
+            # 初始化浏览器
+            playwright = sync_playwright().start()
+            browser = playwright.chromium.launch(
+                headless=False,
+                args=[
+                    '--disable-blink-features=AutomationControlled',
+                    '--disable-dev-shm-usage',
+                ]
+            )
 
-            for keyword in keywords:
-                logger.info(f"搜索关键词: {keyword}")
-                search_url = search_url_template.format(keyword=keyword)
-                items = self._search_keyword(search_url, keyword)
-                news_items.extend(items)
+            # 加载 cookies
+            import json
+            from pathlib import Path
+            context = browser.new_context()
+            cookies_file = Path(cookies_path)
+            if cookies_file.exists():
+                with open(cookies_file, "r") as f:
+                    cookies = json.load(f)
+                    for cookie in cookies:
+                        if "sameSite" in cookie:
+                            same_site = cookie["sameSite"]
+                            if same_site not in ("Strict", "Lax", "None", None):
+                                cookie["sameSite"] = "Lax"
+                    context.add_cookies(cookies)
+                logger.info("已加载 cookies")
+
+            page = context.new_page()
+
+            # 如果有 AccessorRegistry，优先使用
+            if self.accessor_registry and self.accessor_registry.has("X"):
+                accessor = self.accessor_registry.get("X")
+                # 使用 Accessor 获取数据
+                for keyword in keywords:
+                    logger.info(f"使用 Accessor 搜索关键词: {keyword}")
+                    results = accessor.search(keyword, page)
+
+                    # 转换 AccessResult 到 NewsItem
+                    for result in results:
+                        news_item = NewsItem(
+                            id=str(uuid.uuid4()),
+                            title=result.title,
+                            content=result.content,
+                            url=result.url,
+                            source="x_com",
+                            published_at=datetime.now(),
+                            metadata=result.metadata or {}
+                        )
+                        news_items.append(news_item)
+            else:
+                # 降级：使用原有逻辑（简化版）
+                logger.warning("未找到 Accessor，使用降级逻辑")
+                for keyword in keywords:
+                    search_url = search_url_template.format(keyword=keyword)
+                    logger.info(f"搜索: {search_url}")
+                    page.goto(search_url, wait_until="domcontentloaded", timeout=60000)
+                    page.wait_for_timeout(5000)
+
+                    tweets = page.query_selector_all('article[data-testid="tweet"]')
+                    logger.info(f"找到 {len(tweets)} 条推文")
+
+                    for tweet in tweets[:10]:
+                        try:
+                            text_elem = tweet.query_selector('div[data-testid="tweetText"]')
+                            content = text_elem.inner_text() if text_elem else ""
+                            if not content:
+                                continue
+
+                            title = content[:50] + "..." if len(content) > 50 else content
+
+                            news_item = NewsItem(
+                                id=str(uuid.uuid4()),
+                                title=title,
+                                content=content,
+                                url="",
+                                source="x_com",
+                                published_at=datetime.now(),
+                                metadata={"keyword": keyword}
+                            )
+                            news_items.append(news_item)
+                        except Exception:
+                            continue
 
         except Exception as e:
             logger.exception(f"获取新闻失败: {e}")
         finally:
-            self._close()
+            if self._browser:
+                self._browser.close()
+            if 'playwright' in locals():
+                playwright.stop()
 
         return news_items
-
-    def _init_browser(self, cookies_path: str):
-        """初始化浏览器"""
-        from loguru import logger
-
-        # 将 playwright 生命周期延长到整个 fetch 方法
-        # 使用 as 关键字获取实际的 Playwright 实例
-        self._playwright_cm = sync_playwright()
-        self.playwright = self._playwright_cm.__enter__()
-
-        # 使用 headless=False 以避免 X.com 的反爬虫检测
-        # 并添加反检测参数
-        self.browser = self.playwright.chromium.launch(
-            headless=False,
-            args=[
-                '--disable-blink-features=AutomationControlled',
-                '--disable-dev-shm-usage',
-            ]
-        )
-        self.context = self.browser.new_context()
-
-        # 加载 cookies
-        cookies_file = Path(cookies_path)
-        if cookies_file.exists():
-            with open(cookies_file, "r") as f:
-                cookies = json.load(f)
-                # 修复 sameSite 字段兼容性
-                for cookie in cookies:
-                    if "sameSite" in cookie:
-                        same_site = cookie["sameSite"]
-                        # 转换不兼容的 sameSite 值
-                        if same_site not in ("Strict", "Lax", "None", None):
-                            if same_site in ("no_restriction", "No Restriction"):
-                                cookie["sameSite"] = "None"
-                            elif same_site == "unspecified":
-                                cookie["sameSite"] = "Lax"
-                            else:
-                                cookie["sameSite"] = "Lax"
-                self.context.add_cookies(cookies)
-            logger.info("已加载 cookies")
-
-        self.page = self.context.new_page()
-
-    def _search_keyword(self, url: str, keyword: str) -> list[NewsItem]:
-        """搜索关键词"""
-        from loguru import logger
-
-        # 增加超时时间，使用 domcontentloaded 加快加载
-        self.page.goto(url, wait_until="domcontentloaded", timeout=60000)
-        # 等待页面基本加载完成
-        self.page.wait_for_timeout(8000)
-
-        # 滚动加载更多内容，增加次数和等待时间
-        for i in range(20):
-            self.page.evaluate("window.scrollBy(0, 1000)")
-            self.page.wait_for_timeout(3000)
-            logger.debug(f"滚动第 {i+1} 次")
-
-        # 提取推文
-        tweets = self.page.query_selector_all('article[data-testid="tweet"]')
-        logger.info(f"找到 {len(tweets)} 条推文")
-
-        news_items = []
-        for tweet in tweets:
-            try:
-                # 获取文本内容
-                text_elem = tweet.query_selector('div[data-testid="tweetText"]')
-                content = text_elem.inner_text() if text_elem else ""
-
-                if not content:
-                    continue
-
-                # 获取时间
-                time_elem = tweet.query_selector("time")
-                time_str = time_elem.get_attribute("datetime") if time_elem else ""
-
-                # 获取链接
-                link_elem = tweet.query_selector("a[href*='/status/']")
-                url_path = link_elem.get_attribute("href") if link_elem else ""
-                tweet_url = f"https://x.com{url_path}" if url_path else ""
-
-                # 提取标题（取前50字符）
-                title = content[:50] + "..." if len(content) > 50 else content
-
-                news_item = NewsItem(
-                    id=str(uuid.uuid4()),
-                    title=title,
-                    content=content,
-                    url=tweet_url,
-                    source="x_com",
-                    published_at=datetime.fromisoformat(time_str.replace("Z", "+00:00")) if time_str else datetime.now(),
-                    metadata={"keyword": keyword}
-                )
-                news_items.append(news_item)
-
-            except Exception as e:
-                logger.warning(f"解析推文失败: {e}")
-                continue
-
-        logger.info(f"从关键词 '{keyword}' 获取到 {len(news_items)} 条推文")
-        return news_items
-
-    def _close(self):
-        """关闭浏览器"""
-        if self.browser:
-            self.browser.close()
-        if self._playwright_cm:
-            self._playwright_cm.__exit__(None, None, None)

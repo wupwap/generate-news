@@ -137,6 +137,11 @@ class Engine:
             return []
 
         fetcher = self.fetcher_registry.get(default_fetcher)
+
+        # 如果 fetcher 支持 accessor_registry，传入
+        if hasattr(fetcher, 'set_accessor_registry'):
+            fetcher.set_accessor_registry(self.accessor_registry)
+
         keywords = self.config.scheduler.get("keywords", [])
 
         return fetcher.fetch(keywords, fetcher_cfg)
