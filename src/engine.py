@@ -59,10 +59,32 @@ class Engine:
                 news_list = news_list[:max_per_run]
                 logger.info(f"限制发布数量: {max_per_run} 条")
 
+            # 3. 检查是否启用深度文章功能
+            search_enabled = self.config.search.get("enabled", False)
+
             # 3. 对每条新闻生成文案并发布
             for news in news_list:
                 try:
-                    content = self._generate_content(news)
+                    if search_enabled:
+                        # 深度文章流程
+                        deep_content = self.run_deep_task(news)
+                        if deep_content:
+                            # 将深度文章内容转换为 GeneratedContent 发布
+                            content = GeneratedContent(
+                                original_news=deep_content.original_news,
+                                title=deep_content.title,
+                                body=deep_content.body,
+                                hashtags=deep_content.hashtags
+                            )
+                            logger.info(f"生成深度文章: {deep_content.title}")
+                        else:
+                            # 深度文章生成失败，回退到普通流程
+                            logger.warning("深度文章生成失败，使用普通流程")
+                            content = self._generate_content(news)
+                    else:
+                        # 普通流程
+                        content = self._generate_content(news)
+
                     published = self._publish(content)
                     if published:
                         result.published_count += 1
