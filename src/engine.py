@@ -1,10 +1,11 @@
 from loguru import logger
 
 from .config import Config
-from .models import NewsItem, GeneratedContent, TaskResult
+from .models import NewsItem, GeneratedContent, TaskResult, SearchPlan, DeepContent
 from .fetchers.registry import FetcherRegistry
 from .llm.registry import LLMRegistry
 from .publishers.registry import PublisherRegistry
+from .searchers.registry import SearcherRegistry
 
 
 class Engine:
@@ -15,6 +16,7 @@ class Engine:
         self.fetcher_registry = FetcherRegistry()
         self.llm_registry = LLMRegistry()
         self.publisher_registry = PublisherRegistry()
+        self.searcher_registry = SearcherRegistry()
 
     def run_task(self) -> TaskResult:
         """执行一个完整的任务"""
@@ -145,3 +147,170 @@ class Engine:
 
         # 传递 GeneratedContent 对象而不是字符串
         return publisher.publish(content, content.images, publisher_cfg)
+
+    # ============ 深度文章生成相关方法 ============
+
+    def run_deep_task(self, news: NewsItem) -> DeepContent | None:
+        """执行深度文章生成流程
+
+        Args:
+            news: 原始新闻
+
+        Returns:
+            DeepContent 对象，包含深度文章内容
+        """
+        logger.info(f"开始生成深度文章: {news.title}")
+
+        try:
+            # 1. 调用 LLM 生成搜索计划
+            search_plan = self._generate_search_plan(news)
+            logger.info(f"生成了搜索计划: {search_plan.websites}, {search_plan.search_queries}")
+
+            # 2. 执行搜索
+            search_results = self._execute_search(search_plan)
+            logger.info(f"搜索完成，获取到 {sum(len(r.items) for r in search_results)} 条结果")
+
+            # 3. 生成深度文章
+            deep_content = self._generate_deep_article(news, search_results)
+            logger.info(f"深度文章生成完成: {deep_content.title}")
+
+            return deep_content
+
+        except Exception as e:
+            logger.exception(f"生成深度文章失败: {e}")
+            return None
+
+    def _generate_search_plan(self, news: NewsItem) -> SearchPlan:
+        """调用 LLM 生成搜索计划"""
+        llm_config = self.config.llm
+        default_llm = llm_config.get("default", "deepseek")
+        providers = llm_config.get("providers", {})
+
+        llm_cfg = providers.get(default_llm, {})
+        if not llm_cfg.get("enabled", False):
+            raise ValueError(f"LLM {default_llm} 未启用")
+
+        llm = self.llm_registry.get(default_llm)
+
+        # 构建 prompt
+        prompt_template = self.config.prompts.get("search_plan", "")
+        news_content = f"标题: {news.title}\n内容: {news.content}\n来源: {news.source}"
+        prompt = prompt_template.format(news_content=news_content)
+
+        # 生成搜索计划
+        generated = llm.generate(prompt, llm_cfg)
+
+        # 解析 JSON
+        import json
+        import re
+
+        # 尝试提取 JSON
+        json_match = re.search(r'\{[^{}]*\}', generated, re.DOTALL)
+        if json_match:
+            try:
+                data = json.loads(json_match.group())
+                return SearchPlan(
+                    websites=data.get("websites", []),
+                    search_queries=data.get("search_queries", []),
+                    summary=data.get("summary", "")
+                )
+            except json.JSONDecodeError:
+                pass
+
+        # 降级：使用默认搜索
+        return SearchPlan(
+            websites=["HackerNews", "Reddit"],
+            search_queries=[news.title[:30]],
+            summary=news.title[:50]
+        )
+
+    def _execute_search(self, plan: SearchPlan) -> list:
+        """执行搜索"""
+        search_config = self.config.search
+
+        if not search_config.get("enabled", False):
+            logger.warning("搜索功能未启用")
+            return []
+
+        # 获取配置的搜索来源
+        configured_sources = search_config.get("default_sources", [])
+
+        # 根据计划中的网站过滤/调整来源
+        source_names = [w.lower() for w in plan.websites]
+        sources = []
+        for src in configured_sources:
+            src_name = src.get("name", "").lower()
+            if any(name in src_name or src_name in name for name in source_names):
+                sources.append(src)
+
+        # 如果没有匹配的，使用全部配置
+        if not sources:
+            sources = configured_sources[:3]
+
+        searcher = self.searcher_registry.get("browser")
+
+        # 执行搜索
+        config = {
+            "sources": sources,
+            "max_results_per_source": search_config.get("max_results_per_source", 5),
+            "timeout_per_source": search_config.get("timeout_per_source", 30),
+        }
+
+        result = searcher.search(plan, config)
+
+        return [result]
+
+    def _generate_deep_article(self, news: NewsItem, search_results: list) -> DeepContent:
+        """生成深度文章"""
+        llm_config = self.config.llm
+        default_llm = llm_config.get("default", "deepseek")
+        providers = llm_config.get("providers", {})
+
+        llm_cfg = providers.get(default_llm, {})
+        if not llm_cfg.get("enabled", False):
+            raise ValueError(f"LLM {default_llm} 未启用")
+
+        llm = self.llm_registry.get(default_llm)
+
+        # 构建搜索结果摘要
+        results_text = ""
+        for result in search_results:
+            for item in result.items:
+                results_text += f"- [{item.source}] {item.title}: {item.content[:100]}...\n"
+
+        # 构建 prompt
+        prompt_template = self.config.prompts.get("deep_article", "")
+        prompt = prompt_template.format(
+            original_news=f"标题: {news.title}\n内容: {news.content}\n来源: {news.source}",
+            search_results=results_text or "无相关搜索结果"
+        )
+
+        # 生成深度文章
+        generated = llm.generate(prompt, llm_cfg)
+
+        # 简单解析
+        lines = generated.strip().split("\n")
+        title = lines[0] if lines else news.title[:50]
+        body = "\n".join(lines[1:]) if len(lines) > 1 else generated
+
+        # 提取话题标签和要点
+        hashtags = []
+        key_points = []
+        current_section = None
+
+        for line in lines:
+            if line.startswith("#"):
+                hashtags.append(line.strip())
+            elif line.startswith("•") or line.startswith("- "):
+                point = line.lstrip("•- ").strip()
+                if point:
+                    key_points.append(point)
+
+        return DeepContent(
+            original_news=news,
+            search_results=search_results,
+            title=title,
+            body=body,
+            key_points=key_points[:5],
+            hashtags=hashtags
+        )

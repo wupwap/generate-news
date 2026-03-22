@@ -69,3 +69,7 @@ class Config:
     @property
     def prompts(self) -> dict:
         return self._config.get("prompts", {})
+
+    @property
+    def search(self) -> dict:
+        return self._config.get("search", {})

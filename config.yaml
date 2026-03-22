@@ -40,6 +40,22 @@ publisher:
     max_per_run: 3              # 每次最多发布数量
     deduplicate: true            # 是否去重
 
+search:
+  enabled: true
+  default_sources:           # 默认搜索来源，LLM可调整
+    - name: HackerNews
+      url: https://news.ycombinator.com
+      search_path: /search?query=
+    - name: Reddit
+      url: https://www.reddit.com
+      search_path: /search/?q=
+    - name: X
+      url: https://x.com
+      search_path: /search?q=
+  max_results_per_source: 5
+  timeout_per_source: 30
+  concurrency: 2              # 并发搜索数
+
 prompts:
   xiaohongshu: |
     请根据以下AI新闻生成一篇小红书文案：
@@ -51,3 +67,32 @@ prompts:
     - 适当添加emoji
     - 包含话题标签
     - 标题吸引眼球
+
+  search_plan: |
+    你是一个新闻研究助手。请分析以下新闻，生成一个搜索计划。
+
+    新闻内容：
+    {news_content}
+
+    请按以下JSON格式输出搜索计划：
+    {{
+      "summary": "一句话总结这条新闻",
+      "websites": ["网站1", "网站2", ...],
+      "search_queries": ["搜索词1", "搜索词2", ...]
+    }}
+
+  deep_article: |
+    你是一个专业的科技记者。请根据以下素材，写一篇有深度的分析文章。
+
+    原始新闻：
+    {original_news}
+
+    搜索到的同类新闻：
+    {search_results}
+
+    要求：
+    - 梳理事件背景
+    - 分析行业影响
+    - 引用搜索到的信息作为佐证
+    - 语言专业但通俗易懂
+    - 最后生成适合小红书的版本
