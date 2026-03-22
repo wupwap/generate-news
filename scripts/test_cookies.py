@@ -30,12 +30,21 @@ def test_x_cookies():
                         cookie["sameSite"] = "Lax"
 
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            # 使用 headless=False 以避免 X.com 的反爬虫检测
+            # 并添加反检测参数
+            browser = p.chromium.launch(
+                headless=False,
+                args=[
+                    '--disable-blink-features=AutomationControlled',
+                    '--disable-dev-shm-usage',
+                ]
+            )
             context = browser.new_context()
             context.add_cookies(cookies)
 
             page = context.new_page()
-            page.goto("https://x.com/home")
+            # 使用 wait_until="domcontentloaded" 加快加载
+            page.goto("https://x.com/home", wait_until="domcontentloaded", timeout=60000)
             page.wait_for_timeout(3000)
 
             # 检查是否需要登录（通过检测页面元素）

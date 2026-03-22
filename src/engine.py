@@ -143,6 +143,5 @@ class Engine:
 
         publisher = self.publisher_registry.get(default_publisher)
 
-        full_content = f"{content.title}\n\n{content.body}\n\n" + " ".join(content.hashtags)
-
-        return publisher.publish(full_content, content.images, publisher_cfg)
+        # 传递 GeneratedContent 对象而不是字符串
+        return publisher.publish(content, content.images, publisher_cfg)

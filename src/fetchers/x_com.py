@@ -14,6 +14,8 @@ class XComFetcher(BaseFetcher):
     """X.com 新闻获取器（Playwright）"""
 
     def __init__(self):
+        self._playwright_cm = None
+        self.playwright = None
         self.browser: Browser | None = None
         self.page: Page | None = None
 
@@ -60,34 +62,62 @@ class XComFetcher(BaseFetcher):
         """初始化浏览器"""
         from loguru import logger
 
-        with sync_playwright() as p:
-            self.browser = p.chromium.launch(headless=True)
-            self.context = self.browser.new_context()
+        # 将 playwright 生命周期延长到整个 fetch 方法
+        # 使用 as 关键字获取实际的 Playwright 实例
+        self._playwright_cm = sync_playwright()
+        self.playwright = self._playwright_cm.__enter__()
 
-            # 加载 cookies
-            cookies_file = Path(cookies_path)
-            if cookies_file.exists():
-                with open(cookies_file, "r") as f:
-                    cookies = json.load(f)
-                    self.context.add_cookies(cookies)
-                logger.info("已加载 cookies")
+        # 使用 headless=False 以避免 X.com 的反爬虫检测
+        # 并添加反检测参数
+        self.browser = self.playwright.chromium.launch(
+            headless=False,
+            args=[
+                '--disable-blink-features=AutomationControlled',
+                '--disable-dev-shm-usage',
+            ]
+        )
+        self.context = self.browser.new_context()
 
-            self.page = self.context.new_page()
+        # 加载 cookies
+        cookies_file = Path(cookies_path)
+        if cookies_file.exists():
+            with open(cookies_file, "r") as f:
+                cookies = json.load(f)
+                # 修复 sameSite 字段兼容性
+                for cookie in cookies:
+                    if "sameSite" in cookie:
+                        same_site = cookie["sameSite"]
+                        # 转换不兼容的 sameSite 值
+                        if same_site not in ("Strict", "Lax", "None", None):
+                            if same_site in ("no_restriction", "No Restriction"):
+                                cookie["sameSite"] = "None"
+                            elif same_site == "unspecified":
+                                cookie["sameSite"] = "Lax"
+                            else:
+                                cookie["sameSite"] = "Lax"
+                self.context.add_cookies(cookies)
+            logger.info("已加载 cookies")
+
+        self.page = self.context.new_page()
 
     def _search_keyword(self, url: str, keyword: str) -> list[NewsItem]:
         """搜索关键词"""
         from loguru import logger
 
-        self.page.goto(url)
-        self.page.wait_for_load_state("networkidle")
+        # 增加超时时间，使用 domcontentloaded 加快加载
+        self.page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        # 等待页面基本加载完成
+        self.page.wait_for_timeout(8000)
 
-        # 滚动加载更多内容
-        for _ in range(3):
+        # 滚动加载更多内容，增加次数和等待时间
+        for i in range(20):
             self.page.evaluate("window.scrollBy(0, 1000)")
-            self.page.wait_for_timeout(1000)
+            self.page.wait_for_timeout(3000)
+            logger.debug(f"滚动第 {i+1} 次")
 
         # 提取推文
         tweets = self.page.query_selector_all('article[data-testid="tweet"]')
+        logger.info(f"找到 {len(tweets)} 条推文")
 
         news_items = []
         for tweet in tweets:
@@ -133,3 +163,5 @@ class XComFetcher(BaseFetcher):
         """关闭浏览器"""
         if self.browser:
             self.browser.close()
+        if self._playwright_cm:
+            self._playwright_cm.__exit__(None, None, None)
