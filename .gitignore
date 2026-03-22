@@ -56,3 +56,7 @@ test-results/
 
 # Claude Code
 .claude/
+
+# Internal docs
+docs/plans/
+docs/design-considerations.md
