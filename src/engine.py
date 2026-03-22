@@ -134,8 +134,16 @@ class Engine:
         prompt_template = self.config.prompts.get("xiaohongshu", "")
         prompt = prompt_template.format(news_content=f"标题: {news.title}\n内容: {news.content}")
 
+        logger.info(f"========== LLM 请求 (小红书文案) ==========")
+        logger.info(f"Prompt:\n{prompt}")
+        logger.info("=" * 45)
+
         # 生成内容
         generated = llm.generate(prompt, llm_cfg)
+
+        logger.info(f"========== LLM 响应 (小红书文案) ==========")
+        logger.info(f"Response:\n{generated}")
+        logger.info("=" * 45)
 
         # 简单解析生成结果（实际应该更智能地解析）
         lines = generated.strip().split("\n")
@@ -219,8 +227,16 @@ class Engine:
         news_content = f"标题: {news.title}\n内容: {news.content}\n来源: {news.source}"
         prompt = prompt_template.format(news_content=news_content)
 
+        logger.info(f"========== LLM 请求 (搜索计划) ==========")
+        logger.info(f"Prompt:\n{prompt}")
+        logger.info("=" * 45)
+
         # 生成搜索计划
         generated = llm.generate(prompt, llm_cfg)
+
+        logger.info(f"========== LLM 响应 (搜索计划) ==========")
+        logger.info(f"Response:\n{generated}")
+        logger.info("=" * 45)
 
         # 解析 JSON
         import json
@@ -307,8 +323,16 @@ class Engine:
             search_results=results_text or "无相关搜索结果"
         )
 
+        logger.info(f"========== LLM 请求 (深度文章) ==========")
+        logger.info(f"Prompt:\n{prompt}")
+        logger.info("=" * 45)
+
         # 生成深度文章
         generated = llm.generate(prompt, llm_cfg)
+
+        logger.info(f"========== LLM 响应 (深度文章) ==========")
+        logger.info(f"Response:\n{generated}")
+        logger.info("=" * 45)
 
         # 简单解析
         lines = generated.strip().split("\n")
