@@ -8,6 +8,16 @@ scheduler:
     # - GPT
     # - ChatGPT
 
+# 浏览器访问器配置
+browser:
+  x_com:
+    enabled: true
+    driver: playwright
+    cookies_path: ./data/x_cookies.json
+    headless: false
+    scroll_times: 20
+    wait_after_load: 8000
+
 fetcher:
   default: x_com
   sources:

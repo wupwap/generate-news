@@ -2,7 +2,7 @@ import uuid
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 from urllib.parse import quote, urljoin
 
 from playwright.sync_api import sync_playwright, Browser, Page
@@ -18,9 +18,14 @@ class BrowserSearcher(BaseSearcher):
         self._playwright_cm = None
         self.playwright = None
         self.browser: Browser | None = None
+        self._accessor_registry = None
 
     def get_name(self) -> str:
         return "browser"
+
+    def set_accessor_registry(self, registry):
+        """设置访问器注册表"""
+        self._accessor_registry = registry
 
     def search(self, plan: SearchPlan, config: dict[str, Any]) -> SearchResult:
         """
@@ -33,6 +38,7 @@ class BrowserSearcher(BaseSearcher):
                 - max_results_per_source: int
                 - timeout_per_source: int
                 - concurrency: int
+                - accessor_registry: 访问器注册表
 
         Returns:
             搜索结果
@@ -42,6 +48,7 @@ class BrowserSearcher(BaseSearcher):
         sources_config = config.get("sources", [])
         max_results = config.get("max_results_per_source", 5)
         timeout = config.get("timeout_per_source", 30)
+        accessor_registry = config.get("accessor_registry")
 
         if not sources_config:
             logger.warning("没有配置搜索来源")
@@ -61,14 +68,24 @@ class BrowserSearcher(BaseSearcher):
                     continue
 
                 try:
-                    items = self._search_source(
-                        source_name=source_name,
-                        base_url=source_url,
-                        search_path=search_path,
-                        queries=plan.search_queries,
-                        max_results=max_results,
-                        timeout=timeout
-                    )
+                    # 优先使用 AccessorRegistry
+                    if accessor_registry and accessor_registry.has(source_name):
+                        items = self._search_with_accessor(
+                            source_name=source_name,
+                            accessor_registry=accessor_registry,
+                            queries=plan.search_queries,
+                            max_results=max_results
+                        )
+                    else:
+                        # 降级使用原有逻辑
+                        items = self._search_source(
+                            source_name=source_name,
+                            base_url=source_url,
+                            search_path=search_path,
+                            queries=plan.search_queries,
+                            max_results=max_results,
+                            timeout=timeout
+                        )
                     all_items.extend(items)
                     logger.info(f"从 {source_name} 获取到 {len(items)} 条结果")
                 except Exception as e:
@@ -100,6 +117,53 @@ class BrowserSearcher(BaseSearcher):
                 '--disable-dev-shm-usage',
             ]
         )
+
+    def _search_with_accessor(
+        self,
+        source_name: str,
+        accessor_registry,
+        queries: list[str],
+        max_results: int
+    ) -> list[NewsItem]:
+        """使用 Accessor 搜索"""
+        from loguru import logger
+
+        context = self.browser.new_context()
+        page = context.new_page()
+
+        items = []
+
+        try:
+            accessor = accessor_registry.get(source_name)
+
+            for query in queries[:2]:
+                try:
+                    results = accessor.search(query, page)
+
+                    # 转换 AccessResult 到 NewsItem
+                    for result in results:
+                        item = NewsItem(
+                            id=str(uuid.uuid4()),
+                            title=result.title,
+                            content=result.content,
+                            url=result.url,
+                            source=result.source,
+                            published_at=datetime.now(),
+                            metadata=result.metadata or {}
+                        )
+                        items.append(item)
+
+                    if len(items) >= max_results:
+                        break
+
+                except Exception as e:
+                    logger.warning(f"Accessor 搜索 '{query}' 失败: {e}")
+                    continue
+
+        finally:
+            context.close()
+
+        return items[:max_results]
 
     def _search_source(
         self,

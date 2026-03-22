@@ -6,6 +6,7 @@ from .fetchers.registry import FetcherRegistry
 from .llm.registry import LLMRegistry
 from .publishers.registry import PublisherRegistry
 from .searchers.registry import SearcherRegistry
+from .accessors import AccessorRegistry, XAccessor, GenericAccessor
 
 
 class Engine:
@@ -17,6 +18,28 @@ class Engine:
         self.llm_registry = LLMRegistry()
         self.publisher_registry = PublisherRegistry()
         self.searcher_registry = SearcherRegistry()
+
+        # 初始化访问器注册表
+        self.accessor_registry = AccessorRegistry()
+        self._init_accessors()
+
+    def _init_accessors(self):
+        """初始化访问器注册表"""
+        browser_config = self.config.config.get("browser", {})
+
+        # 注册 X 访问器
+        x_config = browser_config.get("x_com", {})
+        if x_config.get("enabled", True):
+            self.accessor_registry.register("X", XAccessor, {
+                "driver": x_config.get("driver", "playwright"),
+                "cookies_path": x_config.get("cookies_path", "./data/x_cookies.json"),
+                "headless": x_config.get("headless", False),
+                "scroll_times": x_config.get("scroll_times", 20),
+                "wait_after_load": x_config.get("wait_after_load", 8000),
+            })
+
+        # 注册兜底访问器
+        self.accessor_registry.register("*", GenericAccessor, {})
 
     def run_task(self) -> TaskResult:
         """执行一个完整的任务"""
@@ -168,6 +191,14 @@ class Engine:
         publisher_config = self.config.publisher
         default_publisher = publisher_config.get("default", "xiaohongshu")
 
+        # 发布前输出日志
+        logger.info("========== 发布内容 ==========")
+        logger.info(f"平台: {default_publisher}")
+        logger.info(f"标题: {content.title}")
+        logger.info(f"正文: {content.body}")
+        logger.info(f"标签: {content.hashtags}")
+        logger.info("=" * 35)
+
         publisher_cfg = publisher_config.get(default_publisher, {})
         if not publisher_cfg.get("enabled", False):
             logger.warning(f"Publisher {default_publisher} 未启用")
@@ -287,11 +318,15 @@ class Engine:
 
         searcher = self.searcher_registry.get("browser")
 
+        # 传递 accessor_registry 给 searcher
+        searcher.set_accessor_registry(self.accessor_registry)
+
         # 执行搜索
         config = {
             "sources": sources,
             "max_results_per_source": search_config.get("max_results_per_source", 5),
             "timeout_per_source": search_config.get("timeout_per_source", 30),
+            "accessor_registry": self.accessor_registry,
         }
 
         result = searcher.search(plan, config)
