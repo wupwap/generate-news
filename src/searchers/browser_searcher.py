@@ -133,12 +133,10 @@ class BrowserSearcher(BaseSearcher):
         try:
             accessor = accessor_registry.get(source_name)
 
-            # 让 Accessor 自己初始化浏览器（使用其配置的 headless 等参数）
-            browser, page = accessor.init_browser()
-
+            # 直接调用 accessor.search()，所有动作由 accessor 完成
             for query in queries[:2]:
                 try:
-                    results = accessor.search(query, page)
+                    results = accessor.search(query)
 
                     # 转换 AccessResult 到 NewsItem
                     for result in results:
@@ -159,11 +157,6 @@ class BrowserSearcher(BaseSearcher):
                 except Exception as e:
                     logger.warning(f"Accessor 搜索 '{query}' 失败: {e}")
                     continue
-
-        finally:
-            # 关闭 Accessor 的浏览器
-            if accessor:
-                accessor.close()
 
         return items[:max_results]
 

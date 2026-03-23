@@ -23,20 +23,32 @@ class XAccessor(BaseAccessor):
         super().__init__(config)
         self.search_url_template = config.get("search_url", "https://x.com/search?q={keyword}")
 
-    def search(self, query: str, page: Page) -> list[AccessResult]:
+    def search(self, query: str, page: Page = None) -> list[AccessResult]:
         """搜索内容"""
         from loguru import logger
 
         results = []
+        should_close = False
 
-        if self.driver_type == "playwright":
-            results = self._search_playwright(query, page)
-        elif self.driver_type == "x_api":
-            logger.warning("X API 驱动尚未实现")
-            results = []
-        else:
-            logger.warning(f"未知的驱动类型: {self.driver_type}，使用 Playwright")
-            results = self._search_playwright(query, page)
+        # 如果没有传入 page，自己初始化
+        if page is None:
+            self.init_browser()
+            page = self._page
+            should_close = True
+
+        try:
+            if self.driver_type == "playwright":
+                results = self._search_playwright(query, page)
+            elif self.driver_type == "x_api":
+                logger.warning("X API 驱动尚未实现")
+                results = []
+            else:
+                logger.warning(f"未知的驱动类型: {self.driver_type}，使用 Playwright")
+                results = self._search_playwright(query, page)
+        finally:
+            # 如果是自己初始化的浏览器，搜索完成后关闭
+            if should_close:
+                self.close()
 
         logger.info(f"X.com 搜索 '{query}' 获取到 {len(results)} 条结果")
         return results
