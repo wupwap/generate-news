@@ -99,17 +99,8 @@ class XiaoHongShuPublisher(BasePublisher):
 
                 # 点击"写长文"按钮进入发布页面
                 try:
-                    # 尝试多种选择器来点击写长文按钮
-                    long_post_btn = None
-                    # 方法1: 查找包含"写长文"文字的按钮/元素
-                    long_post_btn = page.query_selector('text=写长文')
-                    if not long_post_btn:
-                        # 方法2: 查找图文笔记相关元素
-                        long_post_btn = page.query_selector('[class*="image-text"], .creator-center-left')
-                    if not long_post_btn:
-                        # 方法3: 查找页面中央的发布选项
-                        long_post_btn = page.query_selector('.publish-type-card, .type-select-card')
-
+                    # 等待"写长文"按钮出现，最长30秒
+                    long_post_btn = page.wait_for_selector('text=写长文', timeout=30000)
                     if long_post_btn:
                         long_post_btn.click()
                         logger.info("已点击写长文按钮")
@@ -117,16 +108,13 @@ class XiaoHongShuPublisher(BasePublisher):
                     else:
                         logger.warning("未找到写长文按钮，可能已在发布页面")
                 except Exception as e:
-                    logger.warning(f"点击写长文按钮失败: {e}")
+                    logger.warning(f"等待写长文按钮失败: {e}")
                     # 继续尝试执行，可能是已经在这个页面了
 
                 # 点击"新的创作"按钮
                 try:
-                    new_creation_btn = None
-                    new_creation_btn = page.query_selector('text=新的创作')
-                    if not new_creation_btn:
-                        new_creation_btn = page.query_selector('[class*="new-create"], .create-new-btn')
-
+                    # 等待"新的创作"按钮出现，最长30秒
+                    new_creation_btn = page.wait_for_selector('text=新的创作', timeout=30000)
                     if new_creation_btn:
                         new_creation_btn.click()
                         logger.info("已点击新的创作按钮")
@@ -134,7 +122,7 @@ class XiaoHongShuPublisher(BasePublisher):
                     else:
                         logger.warning("未找到新的创作按钮，可能已在编辑页面")
                 except Exception as e:
-                    logger.warning(f"点击新的创作按钮失败: {e}")
+                    logger.warning(f"等待新的创作按钮失败: {e}")
 
                 # 尝试多种选择器来填写正文（先填写内容，再生成标题）
                 content_filled = False
