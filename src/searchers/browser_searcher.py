@@ -130,6 +130,7 @@ class BrowserSearcher(BaseSearcher):
 
         items = []
 
+        accessor = None
         try:
             accessor = accessor_registry.get(source_name)
 
@@ -157,6 +158,8 @@ class BrowserSearcher(BaseSearcher):
                 except Exception as e:
                     logger.warning(f"Accessor 搜索 '{query}' 失败: {e}")
                     continue
+        except Exception as e:
+            logger.warning(f"Accessor 获取失败: {e}")
 
         return items[:max_results]
 
