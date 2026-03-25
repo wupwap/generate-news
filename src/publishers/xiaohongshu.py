@@ -231,11 +231,35 @@ class XiaoHongShuPublisher(BasePublisher):
                         publish_btn = page.query_selector('[class*="publish"]:has-text("发布")')
 
                     if publish_btn:
-                        publish_btn.click()
-                        logger.info("已点击发布按钮")
-                        # 等待发布结果
-                        page.wait_for_timeout(30000)
-                        publish_success = True
+                        # 记录点击前的URL
+                        url_before = page.url
+                        logger.info(f"点击发布按钮前的URL: {url_before}")
+
+                        # 循环点击发布按钮，每隔1秒一次，直到页面跳转，最多100次
+                        for click_attempt in range(100):
+                            page.wait_for_timeout(1000)
+
+                            # 检查是否已跳转
+                            if page.url != url_before:
+                                logger.info(f"检测到页面跳转: {page.url}")
+                                publish_success = True
+                                break
+
+                            # 重新查找并点击发布按钮
+                            retry_publish_btn = page.query_selector(
+                                'div.publish-page-publish-btn button.bg-red, '
+                                'button:has(span.d-text:has-text("发布")), '
+                                'button:has-text("发布")'
+                            )
+                            if retry_publish_btn:
+                                try:
+                                    retry_publish_btn.click()
+                                    logger.info(f"第 {click_attempt + 1} 次点击发布按钮")
+                                except Exception as e:
+                                    logger.warning(f"点击失败: {e}")
+
+                        if not publish_success:
+                            logger.warning("循环点击100次后仍未跳转")
                 except Exception as e:
                     logger.warning(f"点击发布按钮失败: {e}")
 
