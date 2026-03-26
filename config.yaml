@@ -2,7 +2,8 @@ scheduler:
   enabled: false
   interval_hours: 6
   keywords:
-    - AI
+    #- AI
+    - claude code
     # - Artificial Intelligence
     # - LLM
     # - GPT
@@ -109,6 +110,7 @@ prompts:
 
     输出格式：
     - 排版要适合小红书
+    - 不是markdown格式
 #    - 最后生成适合小红书的版本
 
     

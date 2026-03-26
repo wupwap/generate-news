@@ -1,3 +1,4 @@
+"""AI News Publisher - 定时从 X 平台获取 AI 新闻并发布到小红书"""
 import sys
 from pathlib import Path
 

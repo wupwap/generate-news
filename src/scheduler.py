@@ -1,3 +1,4 @@
+"""任务调度模块"""
 import signal
 import sys
 from apscheduler.schedulers.blocking import BlockingScheduler
@@ -9,7 +10,7 @@ from .engine import Engine
 
 
 class NewsScheduler:
-    """新闻调度器"""
+    """新闻调度器，控制任务的定时执行"""
 
     def __init__(self, config: Config):
         self.config = config

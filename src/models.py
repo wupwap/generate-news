@@ -1,3 +1,4 @@
+"""数据模型定义"""
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional
@@ -5,7 +6,7 @@ from typing import Optional
 
 @dataclass
 class NewsItem:
-    """新闻条目"""
+    """新闻条目，包含从源网站获取的新闻信息"""
     id: str
     title: str
     content: str
@@ -17,7 +18,7 @@ class NewsItem:
 
 @dataclass
 class GeneratedContent:
-    """生成的内容"""
+    """生成的内容，经 LLM 处理后的待发布内容"""
     original_news: NewsItem
     title: str
     body: str
@@ -27,7 +28,7 @@ class GeneratedContent:
 
 @dataclass
 class TaskResult:
-    """任务执行结果"""
+    """任务执行结果，记录任务运行状态和统计信息"""
     success: bool
     news_count: int = 0
     published_count: int = 0
@@ -37,7 +38,7 @@ class TaskResult:
 
 @dataclass
 class SearchPlan:
-    """搜索计划"""
+    """搜索计划，由 LLM 生成的后续搜索方案"""
     websites: list[str] = field(default_factory=list)  # ["HackerNews", "Reddit", ...]
     search_queries: list[str] = field(default_factory=list)  # ["AI news today", ...]
     summary: str = ""  # 新闻摘要
@@ -45,14 +46,14 @@ class SearchPlan:
 
 @dataclass
 class SearchResult:
-    """搜索结果"""
+    """搜索结果，包含从各来源获取的新闻列表"""
     source: str  # 来源网站
     items: list["NewsItem"] = field(default_factory=list)  # 获取到的新闻列表
 
 
 @dataclass
 class DeepContent:
-    """深度内容"""
+    """深度内容，基于搜索结果生成的深度文章"""
     original_news: "NewsItem"
     search_results: list[SearchResult] = field(default_factory=list)
     title: str = ""

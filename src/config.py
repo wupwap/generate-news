@@ -1,3 +1,4 @@
+"""配置文件管理模块"""
 import os
 from pathlib import Path
 from typing import Any
@@ -7,7 +8,7 @@ from dotenv import load_dotenv
 
 
 class Config:
-    """配置管理"""
+    """配置管理类，加载并处理 YAML 配置文件"""
 
     def __init__(self, config_path: str = "config.yaml"):
         self.config_path = Path(config_path)
