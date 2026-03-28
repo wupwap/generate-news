@@ -13,22 +13,79 @@
 ## 系统架构
 
 ```
-                    ┌─────────────┐
-                    │  Scheduler  │  (APScheduler)
-                    └──────┬──────┘
-                           │
-        ┌──────────────────┼──────────────────┐
-        ▼                  ▼                  ▼
-  ┌──────────┐      ┌──────────┐       ┌──────────┐
-  │ Fetchers │      │  LLM     │       │ Publishers│
-  │  - x.com │      │ Provider │       │ - xhs    │
-  │  - other │      │  - openai│       │ - other  │
-  └──────────┘      │  - deepseek    └──────────┘
-                    └─────────────┘
-                           │
-                    ┌──────┴──────┐
-                    │   Engine    │  (核心编排层)
-                    └─────────────┘
+                         ┌─────────────┐
+                         │  Scheduler  │  (APScheduler 定时触发)
+                         └──────┬──────┘
+                                │
+                    ┌───────────┴───────────┐
+                    │                       │
+              ┌─────┴─────┐           ┌─────┴─────┐
+              │ 定时触发   │           │ 手动运行   │
+              └─────┬─────┘           └─────┬─────┘
+                    │                       │
+                    ▼                       ▼
+              ┌─────────────────────────────────────────┐
+              │              Engine (核心编排)            │
+              │  - 调度 Fetcher 获取新闻                   │
+              │  - 调度 LLM 生成内容                        │
+              │  - 调度 Searcher 深度搜索                   │
+              │  - 调度 Publisher 发布                      │
+              └────────────────────┬────────────────────┘
+                                   │
+        ┌──────────────┬───────────┼───────────┬──────────────┐
+        ▼              ▼           ▼           ▼              ▼
+   ┌─────────┐   ┌─────────┐  ┌─────────┐  ┌─────────┐
+   │ Fetchers│   │   LLM  │  │ Searchers│  │Publishers│
+   │         │   │        │  │          │  │          │
+   │-X Fetcher   │-DeepSeek│  │-Browser  │  │-小红书    │
+   │  ↓      │   │-OpenAI │  │  ↓      │  │-其他     │
+   │Accessor │   └─────────┘  │Accessor │  └─────────┘
+   │(底层)   │                │(底层)   │
+   └─────────┘                └─────────┘
+```
+
+### 模块职责
+
+| 模块 | 职责 | 调用关系 |
+|------|------|----------|
+| **Scheduler** | 定时触发 | 触发 Engine |
+| **Engine** | 流程编排 | 调度所有模块 |
+| **Fetchers** | 新闻获取 | 内部调用 Accessor |
+| **LLM** | 内容生成 | 被 Engine 直接调用 |
+| **Searchers** | 深度搜索 | 内部调用 Accessor |
+| **Publishers** | 内容发布 | 被 Engine 直接调用 |
+| **Accessors** | 底层访问 | 被 Fetcher/Searcher 内部调用 |
+
+### 核心流程
+
+**普通模式（快速发布）**：
+```
+Scheduler 触发
+       ↓
+Engine 调度 Fetcher 获取新闻 → Accessor（底层）
+       ↓
+Engine 调度 LLM 生成小红书文案
+       ↓
+Engine 调度 Publisher 发布
+       ↓
+记录日志
+```
+
+**深度文章模式（高质量内容）**：
+```
+Scheduler 触发
+       ↓
+Engine 调度 Fetcher 获取新闻 → Accessor（底层）
+       ↓
+Engine 调度 LLM 生成搜索计划 (search_plan prompt)
+       ↓
+Engine 调度 Searcher 深度搜索 → Accessor（底层）
+       ↓
+Engine 调度 LLM 生成深度文章 (deep_article prompt)
+       ↓
+Engine 调度 Publisher 发布
+       ↓
+记录日志
 ```
 
 ## 环境要求
@@ -520,10 +577,39 @@ python main.py
 | xiaohongshu.enabled | bool | 是否启用小红书发布 |
 | xiaohongshu.cookies_path | string | Cookies 文件路径 |
 | xiaohongshu.headless | bool | 是否使用无头模式 |
+| xiaohongshu.max_per_run | int | 每次最多发布数量 |
+| xiaohongshu.deduplicate | bool | 是否去重 |
+
+### 浏览器配置 (browser)
+
+| 配置项 | 类型 | 说明 |
+|--------|------|------|
+| x_com.enabled | bool | 是否启用 X 浏览器访问 |
+| x_com.driver | string | 驱动类型（playwright） |
+| x_com.cookies_path | string | X Cookies 文件路径 |
+| x_com.headless | bool | 是否使用无头模式 |
+| x_com.scroll_times | int | 滚动加载次数 |
+| x_com.wait_after_load | int | 加载后等待时间(毫秒) |
+
+### 搜索配置 (search)
+
+| 配置项 | 类型 | 说明 |
+|--------|------|------|
+| enabled | bool | 是否启用深度搜索功能 |
+| default_sources | list | 默认搜索来源列表 |
+| max_results_per_source | int | 每个来源最大结果数 |
+| timeout_per_source | int | 每个来源超时时间(秒) |
+| concurrency | int | 并发搜索数 |
 
 ### Prompt 配置 (prompts)
 
-可以自定义生成文案的 prompt：
+可自定义生成内容的 prompt：
+
+| 配置项 | 说明 |
+|--------|------|
+| xiaohongshu | 生成小红书文案的 prompt，{news_content} 会被替换为新闻内容 |
+| search_plan | 生成搜索计划的 prompt，{news_content} 会被替换为新闻内容 |
+| deep_article | 生成深度文章的 prompt，{original_news} 和 {search_results} 会被替换 |
 
 ```yaml
 prompts:
@@ -536,9 +622,23 @@ prompts:
     - 使用小红书风格
     - 适当添加emoji
     - 包含话题标签
-```
 
-`{news_content}` 会被替换为新闻内容。
+  search_plan: |
+    你是一个新闻研究助手。请分析以下新闻，生成一个搜索计划。
+    {news_content}
+
+    请按以下JSON格式输出搜索计划：
+    {{
+      "summary": "一句话总结这条新闻",
+      "websites": ["网站1", "网站2"],
+      "search_queries": ["搜索词1", "搜索词2"]
+    }}
+
+  deep_article: |
+    你是一个专业的科技记者。请根据以下素材，写一篇有深度的分析文章。
+    原始新闻：{original_news}
+    搜索到的同类新闻：{search_results}
+```
 
 ## 扩展开发
 
@@ -592,8 +692,32 @@ generate-news/
 │   ├── scheduler.py    # 定时调度
 │   ├── models.py      # 数据模型
 │   ├── fetchers/      # 新闻获取
+│   │   ├── __init__.py
+│   │   ├── base.py
+│   │   ├── registry.py
+│   │   └── x_com.py
 │   ├── llm/           # 大模型
-│   └── publishers/     # 内容发布
+│   │   ├── __init__.py
+│   │   ├── base.py
+│   │   ├── registry.py
+│   │   ├── openai_provider.py
+│   │   └── deepseek_provider.py
+│   ├── publishers/    # 内容发布
+│   │   ├── __init__.py
+│   │   ├── base.py
+│   │   ├── registry.py
+│   │   └── xiaohongshu.py
+│   ├── searchers/     # 深度搜索
+│   │   ├── __init__.py
+│   │   ├── base.py
+│   │   ├── registry.py
+│   │   └── browser_searcher.py
+│   └── accessors/     # 底层访问（内部使用）
+│       ├── __init__.py
+│       ├── base.py
+│       ├── registry.py
+│       ├── x_accessor.py
+│       └── generic_accessor.py
 ├── data/               # 数据目录（cookies）
 └── logs/               # 日志目录
 ```
