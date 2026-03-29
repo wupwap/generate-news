@@ -7,6 +7,7 @@ from loguru import logger
 
 from .config import Config
 from .engine import Engine
+from .models import TaskInput
 
 
 class NewsScheduler:
@@ -44,6 +45,7 @@ class NewsScheduler:
             id="news_task",
             name="AI News Publisher",
             replace_existing=True
+            # 注意：定时调度模式下 task_input=None，使用 config.yaml 中的默认 fetcher
         )
 
         logger.info(f"调度器已启动，每 {interval_hours} 小时执行一次")
@@ -57,12 +59,12 @@ class NewsScheduler:
         except (KeyboardInterrupt, SystemExit):
             self._shutdown()
 
-    def run_once(self):
+    def run_once(self, task_input: TaskInput = None):
         """执行一次任务"""
         logger.info("=" * 50)
         logger.info("开始执行任务")
         try:
-            result = self.engine.run_task()
+            result = self.engine.run_task(task_input)
             if result.success:
                 logger.info(f"任务成功完成: 获取{result.news_count}条，发布{result.published_count}条")
             else:

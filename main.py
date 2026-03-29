@@ -1,5 +1,6 @@
 """AI News Publisher - 定时从 X 平台获取 AI 新闻并发布到小红书"""
 import sys
+import argparse
 from pathlib import Path
 
 # 添加 src 目录到 Python 路径
@@ -7,11 +8,31 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from src.config import Config
 from src.scheduler import NewsScheduler
+from src.models import TaskInput
 from loguru import logger
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="AI News Publisher")
+    parser.add_argument(
+        "--fetcher",
+        type=str,
+        choices=["x_com", "user_shell_input"],
+        help="指定 Fetcher 类型"
+    )
+    parser.add_argument(
+        "--config",
+        type=str,
+        default="config.yaml",
+        help="配置文件路径"
+    )
+    return parser.parse_args()
 
 
 def main():
     """主入口"""
+    args = parse_args()
+
     # 配置日志
     logger.add(
         "logs/app_{time}.log",
@@ -25,12 +46,17 @@ def main():
 
     try:
         # 加载配置
-        config = Config("config.yaml")
+        config = Config(args.config)
         logger.info("配置加载成功")
 
         # 启动调度器
         scheduler = NewsScheduler(config)
-        scheduler.start()
+
+        if args.fetcher:
+            task_input = TaskInput(fetcher_name=args.fetcher)
+            scheduler.run_once(task_input=task_input)
+        else:
+            scheduler.start()
 
     except FileNotFoundError as e:
         logger.error(f"配置文件错误: {e}")

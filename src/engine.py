@@ -1,7 +1,7 @@
 from loguru import logger
 
 from .config import Config
-from .models import NewsItem, GeneratedContent, TaskResult, SearchPlan, DeepContent
+from .models import NewsItem, GeneratedContent, TaskResult, SearchPlan, DeepContent, TaskInput
 from .fetchers.registry import FetcherRegistry
 from .llm.registry import LLMRegistry
 from .publishers.registry import PublisherRegistry
@@ -41,15 +41,18 @@ class Engine:
         # 注册兜底访问器
         self.accessor_registry.register("*", GenericAccessor, {})
 
-    def run_task(self) -> TaskResult:
+    def run_task(self, task_input: TaskInput = None) -> TaskResult:
         """执行一个完整的任务"""
         logger.info("开始执行任务")
 
         result = TaskResult(success=True)
 
         try:
-            # 1. 获取新闻
-            news_list = self._fetch_news()
+            # 1. 获取新闻（直接传入 NewsItem 时跳过 Fetcher）
+            if task_input and task_input.news_item:
+                news_list = [task_input.news_item]
+            else:
+                news_list = self._fetch_news(task_input)
             result.news_count = len(news_list)
             logger.info(f"获取到 {len(news_list)} 条新闻")
 
@@ -85,7 +88,7 @@ class Engine:
             # 3. 检查是否启用深度文章功能
             search_enabled = self.config.search.get("enabled", False)
 
-            # 3. 对每条新闻生成文案并发布
+            # 4. 对每条新闻生成文案并发布
             for news in news_list:
                 try:
                     if search_enabled:
@@ -125,13 +128,26 @@ class Engine:
         logger.info(f"任务完成: 成功={result.success}, 新闻数={result.news_count}, 发布数={result.published_count}")
         return result
 
-    def _fetch_news(self) -> list[NewsItem]:
+    def _fetch_news(self, task_input: TaskInput = None) -> list[NewsItem]:
         """获取新闻"""
         fetcher_config = self.config.fetcher
-        default_fetcher = fetcher_config.get("default", "x_com")
+
+        # TaskInput 中的 fetcher_name 优先于 config.yaml
+        default_fetcher = (
+            task_input.fetcher_name
+            if task_input and task_input.fetcher_name
+            else fetcher_config.get("default", "x_com")
+        )
         sources = fetcher_config.get("sources", {})
 
-        fetcher_cfg = sources.get(default_fetcher, {})
+        # TaskInput 中的 fetcher_config 优先于 config.yaml
+        # 注意：自定义 fetcher_config 必须包含 enabled: true，否则会静默返回空列表
+        fetcher_cfg = (
+            task_input.fetcher_config
+            if task_input and task_input.fetcher_config
+            else sources.get(default_fetcher, {})
+        )
+
         if not fetcher_cfg.get("enabled", False):
             logger.warning(f"Fetcher {default_fetcher} 未启用")
             return []

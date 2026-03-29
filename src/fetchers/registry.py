@@ -13,8 +13,10 @@ class FetcherRegistry:
     def _register_default(self):
         """注册默认获取器"""
         from .x_com import XComFetcher
+        from .user_shell_input_fetcher import UserShellInputFetcher
 
         self.register("x_com", XComFetcher())
+        self.register("user_shell_input", UserShellInputFetcher())
 
     def register(self, name: str, fetcher: BaseFetcher):
         """注册获取器"""

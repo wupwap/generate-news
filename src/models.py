@@ -60,3 +60,11 @@ class DeepContent:
     body: str = ""  # 深度文章正文
     key_points: list[str] = field(default_factory=list)  # 要点列表
     hashtags: list[str] = field(default_factory=list)
+
+
+@dataclass
+class TaskInput:
+    """任务输入参数，用于 run_task() 调用"""
+    fetcher_name: Optional[str] = None      # 指定使用哪个 fetcher（覆盖 config.yaml）
+    fetcher_config: Optional[dict] = None   # fetcher 的配置（覆盖 config.yaml）
+    news_item: Optional[NewsItem] = None    # 直接传入新闻，跳过 Fetcher
