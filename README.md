@@ -535,9 +535,15 @@ publisher:
 # 先测试配置是否正确
 python -c "from src.config import Config; c = Config(); print('配置加载成功')"
 
-# 禁用定时任务，运行一次
+# 禁用定时任务，运行一次（使用默认 fetcher）
 # 修改 config.yaml 中 scheduler.enabled: false
 python main.py
+
+# 手动输入模式（交互式输入话题/URL/文章内容）
+python main.py --fetcher user_shell_input
+
+# 指定配置文件
+python main.py --config custom_config.yaml
 ```
 
 ## 配置说明
