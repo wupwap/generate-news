@@ -185,31 +185,46 @@ class XiaoHongShuPublisher(BasePublisher):
                 except Exception as e:
                     logger.warning(f"点击一键排版按钮失败: {e}")
 
-                # 点击"下一步"按钮
+                # 点击下一步按钮
                 try:
-                    next_btn = None
-                    next_btn = page.query_selector('text=下一步')
-                    if not next_btn:
-                        next_btn = page.query_selector('[class*="next"], .next-step-btn')
+                    # 等待下一步按钮出现，逐个选择器尝试，最多30秒
+                    try:
+                        logger.info("等待下一步按钮出现...")
+                        page.wait_for_selector('button.custom-button.submit', timeout=30000)
+                        next_appeared = True
+                        logger.info("下一步按钮已出现")
+                    except Exception as e:
+                        logger.warning(f"等待下一步按钮异常: {e}")
 
-                    if next_btn:
-                        next_btn.click()
-                        logger.info("已点击下一步按钮")
+                    url_before_next = page.url
+                    logger.info(f"点击下一步按钮前的URL: {url_before_next}")
 
-                        # 等待发布按钮出现，最多30秒
-                        try:
-                            logger.info("等待发布按钮出现...")
-                            # 使用精确的发布按钮选择器
-                            publish_btn = page.wait_for_selector(
-                                'div.publish-page-publish-btn button.bg-red, button:has(span.d-text:has-text("发布"))',
-                                timeout=30000
-                            )
-                            logger.info("发布按钮已出现")
-                        except Exception as e:
-                            logger.warning(f"等待发布按钮超时，使用固定等待: {e}")
-                            page.wait_for_timeout(30000)
-                    else:
-                        logger.warning("未找到下一步按钮")
+                    # 循环点击下一步按钮，每隔1秒一次，直到页面跳转，最多100次
+                    next_clicked = False
+                    for next_attempt in range(100):
+                        page.wait_for_timeout(1000)
+                        # 检查发布按钮是否已出现
+                        publish_btn_check = page.query_selector(
+                            'div.publish-page-publish-btn button.bg-red, '
+                            'button:has(span.d-text:has-text("发布")), '
+                            'button:has-text("发布")'
+                        )
+                        if publish_btn_check:
+                            logger.info("检测到发布按钮已出现")
+                            next_clicked = True
+                            break
+
+                        # 逐个选择器查找下一步按钮并点击
+                        retry_next_btn = page.query_selector('button.custom-button.submit')
+                        if retry_next_btn:
+                            try:
+                                retry_next_btn.click()
+                                logger.info(f"第 {next_attempt + 1} 次点击下一步按钮")
+                            except Exception as e:
+                                logger.warning(f"点击下一步失败: {e}")
+
+                    if not next_clicked:
+                        logger.warning("循环点击下一步100次后仍未跳转")
                 except Exception as e:
                     logger.warning(f"点击下一步按钮失败: {e}")
 
