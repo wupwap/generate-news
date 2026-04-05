@@ -46,7 +46,10 @@ llm:
       api_url: https://api.deepseek.com/v1/chat/completions
 
 publisher:
-  default: xiaohongshu
+  # default: xiaohongshu
+  default: mock
+  mock:
+    enabled: true
   xiaohongshu:
     enabled: true
     cookies_path: ./data/xhs_cookies.json
@@ -207,4 +210,4 @@ prompts:
     ## 小标题3 💡
     [总结 + 可操作建议]
 
-    [互动引导结尾]
+    [互动引导结尾]    

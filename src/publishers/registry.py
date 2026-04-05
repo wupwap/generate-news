@@ -13,8 +13,10 @@ class PublisherRegistry:
     def _register_default(self):
         """注册默认发布器"""
         from .xiaohongshu import XiaoHongShuPublisher
+        from .mock import MockPublisher
 
         self.register("xiaohongshu", XiaoHongShuPublisher())
+        self.register("mock", MockPublisher())
 
     def register(self, name: str, publisher: BasePublisher):
         """注册发布器"""
